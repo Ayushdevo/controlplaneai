@@ -73,7 +73,7 @@ def incident(audit_id: UUID) -> EvaluationResponse:
 
 @app.get("/v1/audit")
 def audit() -> dict:
-    items = list(store.evaluations.values())
+    items = store.list_evaluations()
     return {"items": items, "total": len(items), "demo": settings.demo_mode}
 
 

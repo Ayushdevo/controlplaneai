@@ -1,4 +1,5 @@
 from collections import Counter
+from threading import RLock
 from uuid import UUID
 
 from app.schemas.evaluation import Decision, EvaluationResponse
@@ -9,19 +10,30 @@ class DemoStore:
     def __init__(self) -> None:
         self.evaluations: dict[UUID, EvaluationResponse] = {}
         self.reviews: list[ReviewRecord] = []
+        self._lock = RLock()
 
     def save_evaluation(self, evaluation: EvaluationResponse) -> EvaluationResponse:
-        self.evaluations[evaluation.audit_id] = evaluation.model_copy(deep=True)
+        with self._lock:
+            self.evaluations[evaluation.audit_id] = evaluation.model_copy(deep=True)
         return evaluation.model_copy(deep=True)
 
+    def list_evaluations(self) -> list[EvaluationResponse]:
+        with self._lock:
+            return [item.model_copy(deep=True) for item in self.evaluations.values()]
+
     def list_incidents(self) -> list[EvaluationResponse]:
-        return [item.model_copy(deep=True) for item in self.evaluations.values() if item.decision != "ALLOW"]
+        return [item for item in self.list_evaluations() if item.decision != Decision.ALLOW]
 
     def get_evaluation(self, audit_id: UUID) -> EvaluationResponse | None:
-        evaluation = self.evaluations.get(audit_id)
-        return evaluation.model_copy(deep=True) if evaluation is not None else None
+        with self._lock:
+            evaluation = self.evaluations.get(audit_id)
+            return evaluation.model_copy(deep=True) if evaluation is not None else None
 
     def add_review(self, request: ReviewRequest, previous_decision: str) -> ReviewRecord:
+        with self._lock:
+            return self._add_review(request, previous_decision)
+
+    def _add_review(self, request: ReviewRequest, previous_decision: str) -> ReviewRecord:
         if request.audit_id not in self.evaluations:
             raise ValueError("Cannot review an unknown evaluation")
         record = ReviewRecord(**request.model_dump(), timestamp=__import__("datetime").datetime.now(__import__("datetime").timezone.utc), previous_decision=previous_decision)
@@ -42,11 +54,18 @@ class DemoStore:
     def conversation_risk(self, conversation_id: str | None, application: str | None = None) -> float:
         if not conversation_id:
             return 0.0
-        values = [item.risk_score / 100 for item in self.evaluations.values() if item.conversation_id == conversation_id and (application is None or item.application == application)]
-        return max(values, default=0.0)
+        with self._lock:
+            return max(
+                (item.risk_score / 100 for item in self.evaluations.values()
+                 if item.conversation_id == conversation_id
+                 and (application is None or item.application == application)),
+                default=0.0,
+            )
 
     def analytics(self) -> dict:
-        evaluations = list(self.evaluations.values())
+        with self._lock:
+            evaluations = self.list_evaluations()
+            review_count = len(self.reviews)
         category_counts = Counter(
             category
             for evaluation in evaluations
@@ -57,7 +76,7 @@ class DemoStore:
             "flagged": sum(item.decision != "ALLOW" for item in evaluations),
             "blocked": sum(item.decision == "BLOCK" for item in evaluations),
             "reviews": sum(item.decision == "HUMAN_REVIEW" for item in evaluations),
-            "human_overrides": len(self.reviews),
+            "human_overrides": review_count,
             "allowed": sum(item.decision == "ALLOW" for item in evaluations),
             "average_risk_score": round(sum(item.risk_score for item in evaluations) / len(evaluations)) if evaluations else 0,
             "average_latency_ms": round(sum(item.latency_ms for item in evaluations) / len(evaluations)) if evaluations else 0,
