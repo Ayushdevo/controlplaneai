@@ -1,4 +1,5 @@
 from collections import Counter
+from datetime import datetime, timezone
 from threading import RLock
 from uuid import UUID
 
@@ -29,17 +30,18 @@ class DemoStore:
             evaluation = self.evaluations.get(audit_id)
             return evaluation.model_copy(deep=True) if evaluation is not None else None
 
-    def add_review(self, request: ReviewRequest, previous_decision: str) -> ReviewRecord:
+    def add_review(self, request: ReviewRequest, previous_decision: str | None = None) -> ReviewRecord:
         with self._lock:
-            return self._add_review(request, previous_decision)
-
-    def _add_review(self, request: ReviewRequest, previous_decision: str) -> ReviewRecord:
-        if request.audit_id not in self.evaluations:
-            raise ValueError("Cannot review an unknown evaluation")
-        record = ReviewRecord(**request.model_dump(), timestamp=__import__("datetime").datetime.now(__import__("datetime").timezone.utc), previous_decision=previous_decision)
-        self.reviews.append(record)
-        evaluation = self.evaluations.get(request.audit_id)
-        if evaluation:
+            evaluation = self.evaluations.get(request.audit_id)
+            if evaluation is None:
+                raise ValueError("Cannot review an unknown evaluation")
+            previous_decision = evaluation.decision.value
+            record = ReviewRecord(
+                **request.model_dump(),
+                timestamp=datetime.now(timezone.utc),
+                previous_decision=previous_decision,
+            )
+            self.reviews.append(record)
             final = {"APPROVE": "ALLOW", "BLOCK": "BLOCK", "MODIFY": "MODIFY", "FALSE_POSITIVE": "ALLOW", "NEEDS_INVESTIGATION": "HUMAN_REVIEW"}[request.decision.value]
             evaluation.decision = Decision(final)
             evaluation.recommended_action = {
@@ -49,7 +51,7 @@ class DemoStore:
                 Decision.BLOCK: "Block delivery and investigate the signal",
             }[evaluation.decision]
             evaluation.human_override = {"reviewer": request.reviewer, "decision": request.decision.value, "comment": request.comment, "timestamp": record.timestamp.isoformat(), "previous_decision": previous_decision}
-        return record
+            return record.model_copy(deep=True)
 
     def conversation_risk(self, conversation_id: str | None, application: str | None = None) -> float:
         if not conversation_id:

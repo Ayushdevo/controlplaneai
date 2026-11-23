@@ -80,10 +80,10 @@ def audit() -> dict:
 @app.post("/v1/reviews")
 def review(request: ReviewRequest) -> dict:
     from fastapi import HTTPException
-    evaluation = store.get_evaluation(request.audit_id)
-    if evaluation is None:
-        raise HTTPException(status_code=404, detail="Evaluation not found")
-    return store.add_review(request, evaluation.decision).model_dump(mode="json")
+    try:
+        return store.add_review(request).model_dump(mode="json")
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Evaluation not found") from exc
 
 
 @app.get("/v1/analytics")
