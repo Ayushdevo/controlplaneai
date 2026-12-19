@@ -18,9 +18,16 @@ def detect_pii(text: str) -> tuple[DetectorResult, str]:
         for entity_type, (pattern, confidence) in PATTERNS.items()
         for match in pattern.finditer(text)
     ]
+    # Merge connected spans, not just the highest-confidence match. Otherwise
+    # a longer lower-confidence entity can leak its unmatched prefix or suffix.
     spans = []
-    for start, end, entity_type, confidence in sorted(candidates, key=lambda item: (-item[3], item[0])):
-        if not any(start < other_end and end > other_start for other_start, other_end, *_ in spans):
+    for start, end, entity_type, confidence in sorted(candidates):
+        if spans and start < spans[-1][1]:
+            previous_start, previous_end, previous_type, previous_confidence = spans.pop()
+            if previous_confidence >= confidence:
+                entity_type, confidence = previous_type, previous_confidence
+            spans.append((previous_start, max(end, previous_end), entity_type, confidence))
+        else:
             spans.append((start, end, entity_type, confidence))
     redacted = text
     for start, end, entity_type, confidence in sorted(spans, reverse=True):
@@ -37,3 +44,4 @@ def detect_pii(text: str) -> tuple[DetectorResult, str]:
         metadata={"entities": entities},
     )
     return result, redacted
+
