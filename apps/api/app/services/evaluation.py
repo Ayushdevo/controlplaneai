@@ -34,7 +34,7 @@ class EvaluationService:
                 decision = Decision.MODIFY
         if input_pii.detected or output_pii.detected:
             reasons.insert(0, "Sensitive values were detected and withheld from audit details")
-        coverage = round((1 - grounding.score) * 100)
+        coverage = round(grounding.metadata.get("grounding_score", 0) * 100)
         return EvaluationResponse(
             audit_id=uuid4(), decision=decision, risk_score=risk, confidence=confidence,
             reasons=reasons or ["No elevated risk signals detected"],
