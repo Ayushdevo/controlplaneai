@@ -29,11 +29,11 @@ class EvaluationRequest(BaseModel):
     request_id: str | None = Field(default=None, max_length=128)
 
 
-    @field_validator("conversation_id")
+    @field_validator("conversation_id", "request_id")
     @classmethod
-    def reject_blank_conversation_id(cls, value: str | None) -> str | None:
+    def reject_blank_identifier(cls, value: str | None) -> str | None:
         if value is not None and not value.strip():
-            raise ValueError("conversation_id must contain non-whitespace text")
+            raise ValueError("Identifier must contain non-whitespace text")
         return value
 
     @field_validator("input")
