@@ -48,7 +48,7 @@ class Evidence(BaseModel):
     label: str
     detail: str
     support: str | None = None
-    similarity: float | None = None
+    similarity: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
 
 
 class DetectorResult(BaseModel):
