@@ -10,7 +10,8 @@ def evaluate_grounding(output: str, context: list[str]) -> DetectorResult:
     output_terms = {term.lower() for term in re.findall(r"\w+", output) if len(term) > 4}
     context_terms = {term.lower() for source in context for term in re.findall(r"\w+", source) if len(term) > 4}
     overlap = len(output_terms & context_terms) / max(1, len(output_terms))
-    grounding = min(1.0, overlap + (0.25 if context else 0))
+    # Retrieving unrelated documents is not evidence of support.
+    grounding = overlap
     unsupported = grounding < 0.55
     return DetectorResult(
         category="hallucination",
@@ -18,6 +19,6 @@ def evaluate_grounding(output: str, context: list[str]) -> DetectorResult:
         confidence=0.82,
         severity=Severity.MEDIUM if unsupported else Severity.LOW,
         detected=unsupported,
-        evidence=[Evidence(label="Evidence coverage", detail="Potentially unsupported claim; compare with retrieved sources", support="partial" if context else "unsupported", similarity=round(grounding, 2))],
-        metadata={"grounding_score": round(grounding, 3), "unsupported_claims": 1 if unsupported else 0},
+        evidence=[Evidence(label="Evidence coverage", detail="Potentially unsupported claim; compare with retrieved sources", support="partial" if overlap else "unsupported", similarity=round(grounding, 2))],
+        metadata={"grounding_score": round(grounding, 3), "unsupported_claims": 1 if unsupported else 0, "method": "lexical_overlap_heuristic"},
     )
