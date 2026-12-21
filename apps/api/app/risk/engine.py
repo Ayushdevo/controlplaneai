@@ -1,9 +1,12 @@
 import math
+from collections.abc import Mapping
 
 from app.schemas.evaluation import Decision, DetectorResult
 
 
 def calculate_risk(detectors: list[DetectorResult], policy: dict) -> tuple[int, float, Decision, list[str]]:
+    if not isinstance(policy, Mapping) or not all(isinstance(policy.get(key), Mapping) for key in ("thresholds", "weights", "rules")):
+        raise ValueError("Policy must contain threshold, weight and rule mappings")
     thresholds = policy["thresholds"]
     ordered = [thresholds.get(name) for name in ("modify", "review", "block")]
     if any(isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 100 for value in ordered) or ordered != sorted(ordered):
@@ -12,6 +15,8 @@ def calculate_risk(detectors: list[DetectorResult], policy: dict) -> tuple[int, 
     for detector in detectors:
         scores[detector.category] = max(scores.get(detector.category, 0), detector.score)
     weights = policy["weights"]
+    if not all(isinstance(category, str) and category.strip() for category in weights):
+        raise ValueError("Policy weight categories must be nonblank strings")
     try:
         invalid_weights = not weights or any(
             isinstance(w, bool) or not isinstance(w, (int, float))
