@@ -50,6 +50,13 @@ class Evidence(BaseModel):
     support: str | None = None
     similarity: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
 
+    @field_validator("similarity", mode="before")
+    @classmethod
+    def numeric_similarity(cls, value):
+        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))):
+            raise ValueError("similarity must be numeric")
+        return value
+
 
 class DetectorResult(BaseModel):
     category: str
@@ -57,6 +64,13 @@ class DetectorResult(BaseModel):
     confidence: float = Field(ge=0, le=1)
     severity: Severity
     detected: bool
+    @field_validator("score", "confidence", mode="before")
+    @classmethod
+    def numeric_signal(cls, value):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("detector score and confidence must be numeric")
+        return value
+
     evidence: list[Evidence] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
