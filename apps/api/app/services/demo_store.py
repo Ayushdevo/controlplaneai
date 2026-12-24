@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from threading import RLock
 from uuid import UUID
 
+from app.detectors.pii import detect_pii
 from app.schemas.evaluation import Decision, EvaluationResponse
 from app.schemas.review import ReviewRecord, ReviewRequest
 
@@ -36,8 +37,11 @@ class DemoStore:
             if evaluation is None:
                 raise ValueError("Cannot review an unknown evaluation")
             previous_decision = evaluation.decision.value
+            _, safe_comment = detect_pii(request.comment)
+            if len(safe_comment) > 2000:
+                safe_comment = safe_comment[:1988] + " [truncated]"
             record = ReviewRecord(
-                **request.model_dump(),
+                **{**request.model_dump(), "comment": safe_comment},
                 timestamp=datetime.now(timezone.utc),
                 previous_decision=previous_decision,
             )
@@ -50,7 +54,7 @@ class DemoStore:
                 Decision.HUMAN_REVIEW: "Route to a qualified reviewer before release",
                 Decision.BLOCK: "Block delivery and investigate the signal",
             }[evaluation.decision]
-            evaluation.human_override = {"reviewer": request.reviewer, "decision": request.decision.value, "comment": request.comment, "timestamp": record.timestamp.isoformat(), "previous_decision": previous_decision}
+            evaluation.human_override = {"reviewer": request.reviewer, "decision": request.decision.value, "comment": safe_comment, "timestamp": record.timestamp.isoformat(), "previous_decision": previous_decision}
             return record.model_copy(deep=True)
 
     def conversation_risk(self, conversation_id: str | None, application: str | None = None) -> float:
