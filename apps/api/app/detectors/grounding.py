@@ -13,12 +13,24 @@ def evaluate_grounding(output: str, context: list[str]) -> DetectorResult:
     # Retrieving unrelated documents is not evidence of support.
     grounding = overlap
     unsupported = grounding < 0.55
+    if not output_terms:
+        support = "unassessable"
+        detail = "No assessable terms; lexical overlap cannot establish support"
+    elif grounding == 1:
+        support = "lexical_match"
+        detail = "All assessed terms overlap with retrieved text; this is not factual verification"
+    elif unsupported:
+        support = "partial" if grounding else "unsupported"
+        detail = "Potentially unsupported claim; compare with retrieved sources"
+    else:
+        support = "partial"
+        detail = "Some assessed terms overlap with retrieved text; verify claims against sources"
     return DetectorResult(
         category="hallucination",
         score=round(1 - grounding, 3),
         confidence=0.82,
         severity=Severity.MEDIUM if unsupported else Severity.LOW,
         detected=unsupported,
-        evidence=[Evidence(label="Evidence coverage", detail="Potentially unsupported claim; compare with retrieved sources", support="partial" if overlap else "unsupported", similarity=round(grounding, 2))],
+        evidence=[Evidence(label="Evidence coverage", detail=detail, support=support, similarity=round(grounding, 2))],
         metadata={"grounding_score": round(grounding, 3), "unsupported_claims": 1 if unsupported else 0, "method": "lexical_overlap_heuristic"},
     )
