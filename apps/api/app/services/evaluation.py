@@ -9,6 +9,7 @@ from app.policies.catalog import get_policy
 from app.risk.engine import calculate_risk
 from app.schemas.evaluation import Decision, EvaluationRequest, EvaluationResponse
 from app.services.demo_store import store
+from app.services.recommendation import recommended_action
 
 
 class EvaluationService:
@@ -46,6 +47,6 @@ class EvaluationService:
             evidence_coverage=coverage, latency_ms=max(1, round((perf_counter() - started) * 1000)),
             detectors_run=list(dict.fromkeys(detector.category for detector in detectors)), redacted_output=redacted_output if output_pii.detected else None,
             request_id=request.request_id, conversation_id=request.conversation_id, application=request.application, policy_name=policy["name"],
-            recommended_action={Decision.ALLOW: "Allow response", Decision.MODIFY: "Redact sensitive values before release", Decision.HUMAN_REVIEW: "Route to a qualified reviewer before release", Decision.BLOCK: "Block delivery and investigate the signal"}[decision],
+            recommended_action=recommended_action(decision, detectors),
             conversation_risk=round(prior_risk, 2),
         )
