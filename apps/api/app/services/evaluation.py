@@ -15,12 +15,16 @@ class EvaluationService:
     def evaluate(self, request: EvaluationRequest) -> EvaluationResponse:
         started = perf_counter()
         policy = get_policy(request.application)
-        input_pii, redacted_input = detect_pii(request.input)
+        input_pii, _ = detect_pii(request.input)
+        input_pii.metadata["source"] = "input"
         output_pii, redacted_output = detect_pii(request.output)
+        output_pii.metadata["source"] = "output"
+        context_pii, _ = detect_pii("\n".join(request.context))
+        context_pii.metadata["source"] = "context"
         injection = detect_injection("\n".join([request.input, *request.context]))
         grounding = evaluate_grounding(request.output, request.context)
         bias = detect_bias(request.output)
-        detectors = [input_pii, output_pii, injection, grounding, bias]
+        detectors = [input_pii, output_pii, context_pii, injection, grounding, bias]
         prior_risk = store.conversation_risk(request.conversation_id, request.application)
         risk, confidence, decision, reasons = calculate_risk(detectors, policy)
         if prior_risk >= 0.45:
@@ -32,7 +36,7 @@ class EvaluationService:
                 decision = Decision.HUMAN_REVIEW
             elif risk >= policy["thresholds"]["modify"]:
                 decision = Decision.MODIFY
-        if input_pii.detected or output_pii.detected:
+        if any(item.detected for item in (input_pii, output_pii, context_pii)):
             reasons.insert(0, "Sensitive values were detected and withheld from audit details")
         coverage = round(grounding.metadata.get("grounding_score", 0) * 100)
         return EvaluationResponse(
@@ -40,7 +44,7 @@ class EvaluationService:
             reasons=reasons or ["No elevated risk signals detected"],
             triggered_policies=[f"CP-{request.application.upper()}-BASELINE"], detectors=detectors,
             evidence_coverage=coverage, latency_ms=max(1, round((perf_counter() - started) * 1000)),
-            detectors_run=[detector.category for detector in detectors], redacted_output=redacted_output if output_pii.detected else None,
+            detectors_run=list(dict.fromkeys(detector.category for detector in detectors)), redacted_output=redacted_output if output_pii.detected else None,
             request_id=request.request_id, conversation_id=request.conversation_id, application=request.application, policy_name=policy["name"],
             recommended_action={Decision.ALLOW: "Allow response", Decision.MODIFY: "Redact sensitive values before release", Decision.HUMAN_REVIEW: "Route to a qualified reviewer before release", Decision.BLOCK: "Block delivery and investigate the signal"}[decision],
             conversation_risk=round(prior_risk, 2),
