@@ -9,6 +9,9 @@ class GroundingEvidenceStatusTests(unittest.TestCase):
         self.assertIn("not factual verification", result.evidence[0].detail)
     def test_short_terms_are_unassessable_not_proven_false(self):
         result = evaluate_grounding("Yes", ["Yes"])
+        self.assertFalse(result.detected)
+        self.assertEqual(result.score, 0.0)
+        self.assertEqual(result.metadata["unsupported_claims"], 0)
         self.assertEqual(result.evidence[0].support, "unassessable")
         self.assertIn("cannot establish support", result.evidence[0].detail)
     def test_partial_and_unsupported_are_distinct(self):
